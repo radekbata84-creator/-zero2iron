@@ -7,10 +7,29 @@ const BASE = 'https://personal.connectapi.garmin.com';
 type Stage = 'configuration' | 'token_request' | 'token_parse' | 'activities_request' | 'activities_parse';
 
 function fail(stage: Stage, detail: string, meta: Record<string, string> = {}, status = 502) {
-  // Do not log response bodies, request headers, keys, or tokens.
+  // Never log response bodies, keys, tokens, or authorization headers.
   console.error('[Garmin diagnostic]', { stage, detail, ...meta });
   return NextResponse.json({ error: 'Spojení s Garminem selhalo.', stage, detail, ...meta },
     { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+function extractToken(body: string): string | null {
+  const trimmed = body.trim();
+  if (!trimmed) return null;
+  // Some services return JSON even when Content-Type is text/plain.
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const record = parsed as Record<string, unknown>;
+      const value = record.access_token ?? record.accessToken;
+      return typeof value === 'string' && value.length > 0 ? value : null;
+    }
+    if (typeof parsed === 'string') return /^[A-Za-z0-9._~+\/-]+={0,2}$/.test(parsed) ? parsed : null;
+    return null;
+  } catch {
+    // Accept a single token-like line only; never accept HTML, error messages or multi-line text.
+    return /^[A-Za-z0-9._~+\/-]+={0,2}$/.test(trimmed) ? trimmed : null;
+  }
 }
 
 export async function GET() {
@@ -20,6 +39,7 @@ export async function GET() {
   }
   const key = process.env.GARMIN_PERSONAL_API_KEY;
   if (!key) return fail('configuration', 'Chybí GARMIN_PERSONAL_API_KEY.', {}, 503);
+
   let stage: Stage = 'token_request';
   try {
     const response = await fetch(`${BASE}/personalapitoken-service/personal-api/personal-api-key/token`, {
@@ -27,22 +47,13 @@ export async function GET() {
       cache: 'no-store', signal: AbortSignal.timeout(15000),
     });
     const contentType = (response.headers.get('content-type') || 'neuvedeno').slice(0, 80);
-    const contentLength = response.headers.get('content-length') || 'neuvedeno';
-    const meta = { contentType, contentLength: /^\d+$/.test(contentLength) ? contentLength : 'neuvedeno' };
-    if (!response.ok) return fail(stage, `Token HTTP ${response.status}`, meta);
+    if (!response.ok) return fail(stage, `Token HTTP ${response.status}`, { contentType });
 
     stage = 'token_parse';
-    // Never expose or log token response body, even if it is invalid JSON.
-    let data: unknown;
-    try {
-      data = await response.json();
-    } catch {
-      return fail(stage, 'Token HTTP 200, ale odpověď není platný JSON.', meta);
-    }
-    const obj = data && typeof data === 'object' ? data as Record<string, unknown> : {};
-    const token = obj.access_token ?? obj.accessToken;
-    if (typeof token !== 'string' || !token) {
-      return fail(stage, 'JSON neobsahuje očekávaný přístupový token.', meta);
+    const body = await response.text();
+    const token = extractToken(body);
+    if (!token) {
+      return fail(stage, 'HTTP 200, ale odpověď není rozpoznaný token.', { contentType, format: 'nerozpoznaný' });
     }
 
     stage = 'activities_request';
@@ -51,6 +62,7 @@ export async function GET() {
       cache: 'no-store', signal: AbortSignal.timeout(15000),
     });
     if (!activitiesResponse.ok) return fail(stage, `Aktivity HTTP ${activitiesResponse.status}`);
+
     stage = 'activities_parse';
     let activities: unknown;
     try { activities = await activitiesResponse.json(); }
