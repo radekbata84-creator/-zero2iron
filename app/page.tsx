@@ -48,7 +48,7 @@ async function reload(){
       j.updated=new Date().toISOString();
       j.connections={...j.connections,Garmin:true};
     }
-    setData(j);setRole(j.role);
+    setData(j);setRole((j as Data & {role?:string}).role || 'owner');
   }catch(e:any){setError(e.message||'Chyba načtení')}
   finally{setBusy(false)}
 }useEffect(()=>{reload()},[]);
