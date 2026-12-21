@@ -1,0 +1,1 @@
+import './globals.css';export const metadata={title:'ZERO2IRON | Athlete & Coach Dashboard',description:'Triatlonový dashboard'};export default function Layout({children}:{children:React.ReactNode}){return <html lang="cs"><body>{children}</body></html>}

@@ -1,0 +1,2 @@
+import {NextRequest,NextResponse} from 'next/server';import {session} from '../../../lib/server';export async function GET(){if(await session()!=='owner')return NextResponse.json({error:'Bez oprávnění.'},{status:403});return NextResponse.json({enabled:!!process.env.SHARE_TOKEN,info:'Sdílený token se nastavuje a ruší v prostředí serveru. Odkaz obsahuje token a host vidí 14 dní.'})}
+export async function POST(_req:NextRequest){return NextResponse.json({error:'Správa tokenu vyžaduje bezpečné serverové úložiště; v této verzi se nastavuje v prostředí.'},{status:501})}
