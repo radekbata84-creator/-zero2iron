@@ -15,7 +15,7 @@ function failure(stage: Stage, detail: string, status = 502) {
 
 export async function GET() {
   const current = await session();
-  if (!current || current.role !== 'owner') {
+  if (!current || current !== 'owner') {
     return NextResponse.json({ error: 'Přístup pouze pro vlastníka.' }, { status: 401 });
   }
 
