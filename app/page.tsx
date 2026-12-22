@@ -12,9 +12,15 @@ function parseHealth(date:string,sleepRaw:unknown,hrvRaw:unknown,batteryRaw:unkn
  const sleepMinutes=finite(s.sleepTimeSeconds)!=null?Math.round(s.sleepTimeSeconds/60):undefined;
  const sleepScore=firstNumber(obj(s.sleepScores).overall?.value,s.sleepScore,s.overallSleepScore);
  const hrv=firstNumber(h.lastNightAvg,h.lastNightAverage,h.avgHrv,h.averageHrv,h.hrvValue,h.value);
- const batteryList=Array.isArray(bRoot)?bRoot:Array.isArray(obj(bRoot).bodyBatteryValuesArray)?obj(bRoot).bodyBatteryValuesArray:Array.isArray(obj(bRoot).bodyBatteryValues)?obj(bRoot).bodyBatteryValues:[];
- const last=batteryList.length?batteryList[batteryList.length-1]:undefined;
- const battery=firstNumber(obj(last).bodyBatteryLevel,obj(last).value,obj(last).bodyBattery,bRoot.bodyBatteryLevel,bRoot.currentValue,bRoot.lastValue,bRoot.endOfDayBodyBattery);
+ // Garmin returns a list of daily reports, each containing [timestamp, level] pairs.
+ const reports=Array.isArray(obj(batteryRaw).bodyBattery)?obj(batteryRaw).bodyBattery:[];
+ const report=reports.find((entry:unknown)=>obj(entry).date===date)??reports[0];
+ const readings=obj(report).bodyBatteryValuesArray;
+ const validReadings=Array.isArray(readings)?readings.filter((item:unknown)=>
+   Array.isArray(item)&&finite(item[0])!==undefined&&finite(item[1])!==undefined):[];
+ validReadings.sort((a:number[],b:number[])=>a[0]-b[0]);
+ const lastReading=validReadings.length?validReadings[validReadings.length-1]:undefined;
+ const battery=lastReading?finite(lastReading[1]):undefined;
  return {date,sleepMinutes,sleepScore,hrv,bodyBattery:battery};
 }
 
